@@ -305,6 +305,11 @@ describe('engine QA (built opencode-sdk, scripted model)', () => {
     assert.equal(fs.existsSync(PTY_MARKER), false, 'the opencode-pty on PATH was never started');
   });
 
+  it("the engine's scratch dir lives under the private root, not the system temp dir (#18)", () => {
+    assert.equal(fs.existsSync(path.join(process.env.QA_SYSTMP!, 'opencode')), false, 'nothing in os.tmpdir()/opencode');
+    assert.ok(fs.statSync(path.join(ROOT, 'tmp', 'opencode')).isDirectory(), '<root>/tmp/opencode is used instead');
+  });
+
   it('CLAUDE.md files are not sent to the model; AGENTS.md still is', async () => {
     model.script = () => ({ text: 'ok' });
     const sid = await newSession();
