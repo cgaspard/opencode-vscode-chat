@@ -3,8 +3,6 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import * as vscode from 'vscode';
 import { ExtensionConfig, getConfig } from '../config';
-import { declaredContext } from '../core/context';
-import { variantsForModel } from '../core/effort';
 import { augmentedPath, toEngineMcp, withLocalEnvironment } from '../core/mcp';
 import { opencodePermission } from '../core/permission';
 import { toEngineProviderID } from '../core/providerIds';
@@ -14,6 +12,7 @@ import { log, logError } from '../logger';
 import { discoverMcpServers } from '../mcp/discovery';
 import type { ProviderRegistry } from '../providers/registry';
 import { createHost, type SdkHost } from './embedded';
+import { ENGINE_CONFIG_DEFAULTS, localModelConfig } from './engineConfig';
 import { BUILD_PROMPT, PLAN_PROMPT } from './prompts';
 import { OpencodeV2Client } from './v2client';
 
@@ -274,9 +273,8 @@ export class OpencodeServerManager {
         build: { prompt: BUILD_PROMPT },
         plan: { prompt: PLAN_PROMPT },
       },
-      // OpenCode 2 ships its todo tool behind a flag; the panel's live todo
-      // list renders from it.
-      experimental: { todo: true },
+      // Static defaults (todo tool on, automations off): see engineConfig.ts.
+      ...ENGINE_CONFIG_DEFAULTS,
       ...(Object.keys(provider).length ? { provider } : {}),
       // Native shape, with Code Mode off (see toEngineMcp).
       ...(Object.keys(mcp).length ? { mcp: toEngineMcp(mcp) } : {}),
@@ -300,32 +298,7 @@ export class OpencodeServerManager {
       // a request there — it would only shrink a window we cannot grow back.
       const lifecycle = !!client?.supportsLifecycle;
       for (const m of list) {
-        // OpenCode drops image attachments unless the model is declared with
-        // attachment + image modality. Align the context limit with the window
-        // the server actually serves so OpenCode compacts before it overflows —
-        // and never declare more context than the model supports.
-        const perModel = declaredContext(ctx, m.maxContextLength, lifecycle);
-        models[m.id] = {
-          name: m.displayName,
-          attachment: !!m.vision,
-          reasoning: true,
-          tool_call: m.toolUse ?? true,
-          modalities: {
-            input: m.vision ? ['text', 'image'] : ['text'],
-            output: ['text'],
-          },
-          // Output budget: generous enough for reasoning models that emit long
-          // <think> blocks before answering (8192 truncated them mid-thought),
-          // but still a fraction of the window so input isn't crowded out.
-          limit: { context: perModel, output: Math.min(32768, Math.floor(perModel / 4)) },
-          // Reasoning-effort levels, selectable per message via PromptBody.variant.
-          // Declared unconditionally for every model — identical for all of them —
-          // so this config never depends on a user setting and changing effort
-          // never needs a server restart. Naming a variant the model doesn't
-          // support is a verified silent no-op, so over-declaring is free.
-          // Catalog models get no such table: they publish their own.
-          variants: variantsForModel(),
-        };
+        models[m.id] = localModelConfig(m, ctx, lifecycle);
       }
     } catch (err) {
       logError(`could not enumerate models for local endpoint ${conn.name}`, err);
