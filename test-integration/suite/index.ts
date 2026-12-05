@@ -9,8 +9,12 @@ export async function run(): Promise<void> {
   // Suites that start an engine against a fake server must not also reach a
   // real LM Studio / Ollama / vLLM on this machine (the engine's own provider
   // plugins poll their default ports). Only the opt-in live suite talks to a
-  // real server.
-  const guard = process.env.LIVE_UI === '1' ? undefined : guardModelPorts();
+  // real server, and only a run that includes it goes unguarded: LIVE_UI=1
+  // with a grep that keeps it.
+  const grep = process.env.ITEST_GREP;
+  const runsLive =
+    process.env.LIVE_UI === '1' && (!grep || (process.env.ITEST_INVERT ? !/live/i.test(grep) : /live/i.test(grep)));
+  const guard = runsLive ? undefined : guardModelPorts();
   // ITEST_GREP runs only the matching tests; with ITEST_INVERT, everything but
   // them (e.g. ITEST_GREP=live: ITEST_INVERT=1 to leave out the live suite).
   const mocha = new Mocha({
