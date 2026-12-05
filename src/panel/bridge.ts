@@ -988,7 +988,7 @@ export class ChatBridge {
     return 'connected';
   }
 
-  /** Warn once if AGENTS.md/CLAUDE.md (auto-loaded by OpenCode) is large. */
+  /** Warn once if AGENTS.md (auto-loaded by OpenCode) is large. CLAUDE.md is not read (instructions.claude is off). */
   private warnIfAgentsLarge(): void {
     if (this.agentsWarned) {
       return;
@@ -999,7 +999,7 @@ export class ChatBridge {
     }
     let bytes = 0;
     const found: string[] = [];
-    for (const name of ['AGENTS.md', 'CLAUDE.md']) {
+    for (const name of ['AGENTS.md']) {
       try {
         const st = fs.statSync(path.join(root, name));
         if (st.isFile()) {
