@@ -9,7 +9,7 @@ import * as helpers from './helpers';
 const { openPanel, post, count, click, attr, waitFor, localProvider } = helpers;
 
 const PROVIDERS = [
-  // The builtin: usable with no key, and not removable.
+  // The builtin: usable with no key (a stored key is the paid tier), and not removable.
   {
     id: 'opencode-zen',
     kind: 'builtin' as const,
@@ -89,11 +89,17 @@ describe('providers panel', function () {
     assert.strictEqual(await count('.server-key-badge'), 1, 'exactly one provider has a key');
   });
 
-  it('the builtin cannot be edited or removed, but can be turned off', async () => {
-    // Two of three rows are user-managed; all three can be enabled/disabled.
-    assert.strictEqual(await count('#server-menu-list .server-edit'), 2);
+  it('the builtin cannot be removed, but can take a paid key and be turned off', async () => {
+    // Every row can be edited (the builtin's edit adds a paid Zen key, since
+    // 9b6f08e) and enabled/disabled; only the two user-managed rows can be
+    // removed. The builtin keeps a hidden, disabled slot where remove would be.
+    assert.strictEqual(await count('#server-menu-list .server-edit'), 3);
     assert.strictEqual(await count('#server-menu-list .eject'), 2);
     assert.strictEqual(await count('#server-menu-list .provider-toggle'), 3);
+    const builtin = '#server-menu-list .model-row:nth-child(1)';
+    assert.strictEqual(await attr(`${builtin} .server-edit`, 'title'), 'Add a paid Zen API key');
+    assert.strictEqual(await count(`${builtin} .eject`), 0, 'the builtin has no remove button');
+    assert.strictEqual(await count(`${builtin} .ghost[disabled]`), 1, 'its remove slot is a disabled placeholder');
   });
 
   it('"Add provider…" expands the catalog form inside the combined menu', async () => {
