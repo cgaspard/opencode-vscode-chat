@@ -3,6 +3,33 @@
 All notable changes to OpenCode Agent Panel. Generated from `releasenotes/*.yaml`
 by `scripts/render-changelog.js` — edit those, not this file.
 
+## v0.21.0
+
+_Released 2026-12-04_
+
+### Highlights
+- The embedded engine moves to OpenCode 2.4.5. Subagents now work in the background while the main agent carries on.
+- New "Ask before edits" permission mode, which shows each edit's diff before it lands. Plus fixes for Japanese/IME input, RAM-disk temp folders and models added after startup.
+- This is a pre-release. If something that worked in 0.19 breaks, please open an issue, and switch back with "Switch to Release Version".
+
+### Added
+- An "Ask before edits" permission mode (in the composer's permissions picker). It works like Auto, but every file edit stops first and shows its diff, with Apply, Apply all edits and Reject.
+- Skills are listed in the slash menu again. Picking one runs it with the skill attached.
+- While the engine compacts a long conversation, the activity line says so instead of sitting silent.
+
+### Changed
+- The engine is OpenCode 2.4.5 (`@opencode/sdk`), up from 2.2.6. Subagents run in the background. The turn stays open ("Waiting for subagent …") until their report is in, the subagent's row shows the report, and Stop cancels them.
+- Picking a command or skill from the slash menu fills it into the composer so you can add arguments, and Enter runs it. It used to run at once with no arguments.
+- The panel does not read CLAUDE.md files (OpenCode 2.3+ started to), and leaves OpenCode's new automations off. AGENTS.md is still read.
+
+### Fixed
+- A model that a local endpoint (LM Studio, Ollama, llama.cpp…) starts serving after the panel started no longer fails with "Model not found" until VS Code restarts. The engine restarts once to pick it up.
+- The engine no longer fails to start with EISDIR when the system temp folder is on a RAM disk.
+- Pressing Enter to confirm a Japanese (or any input-method) conversion no longer sends the message.
+- Custom endpoints that report their context window as `context_length` (OpenRouter, Together) or `context_window` (Groq) now get the real window instead of a guess.
+- Blank message bars no longer appear in the chat.
+- Shell commands no longer depend on an `opencode-pty` program being on your PATH.
+
 ## v0.19.1
 
 _Released 2026-11-07_
