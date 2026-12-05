@@ -22,7 +22,7 @@ Powered by the open-source [**OpenCode**](https://opencode.ai) agent, bundled ri
 ## The agent
 
 - **Real tools** — reads files, writes edits, runs shell commands, searches your codebase. Every step shows up as a tool card you can expand.
-- **You stay in control** — inline permission prompts with *Allow once*, *Allow always*, or *Deny*, plus a permissions picker in the composer: *Auto* (the default — safe actions run on their own; outside-the-workspace access and `.env` reads ask first), *Manual* (every tool call asks), or *Bypass* (nothing asks — for workspaces you trust).
+- **You stay in control** — inline permission prompts with *Allow once*, *Allow always*, or *Deny*, plus a permissions picker in the composer: *Auto* (the default — safe actions run on their own; outside-the-workspace access and `.env` reads ask first), *Ask before edits* (like Auto, and every file change shows its diff with *Apply* / *Reject* first), *Manual* (every tool call asks), or *Bypass* (nothing asks — for workspaces you trust).
 - **Build or plan mode** — `build` edits your code; `plan` is strictly read-only for when you just want a strategy.
 - **Live todo list** — the agent's plan renders as a checklist that ticks off in place as it works, with a progress count.
 - **See it think** — reasoning models get collapsible *Thinking* blocks, folded away with how long the model thought once a turn ends. Toggle *Show reasoning* in the behavior menu to hide them without changing how the model works.

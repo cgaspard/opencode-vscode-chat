@@ -6,7 +6,7 @@ import { ExtensionConfig, getConfig } from '../config';
 import { augmentedPath, toEngineMcp, withLocalEnvironment } from '../core/mcp';
 import { opencodePermission } from '../core/permission';
 import { toEngineProviderID } from '../core/providerIds';
-import type { ProviderConnection } from '../core/providers';
+import { formatModelRef, parseModelRef, type ProviderConnection } from '../core/providers';
 import type { LocalEndpoints } from '../local/endpoints';
 import { log, logError } from '../logger';
 import { discoverMcpServers } from '../mcp/discovery';
@@ -56,6 +56,15 @@ export class OpencodeServerManager {
    * it instead of reusing it.
    */
   private bakedIdentity: string | undefined;
+  /**
+   * The local models declared in the running engine's config, as
+   * `providerID/modelID` refs, and the local providers they belong to. The
+   * engine refuses a local model it was not told about at start
+   * (ProviderModelNotFoundError), so one downloaded, loaded or served since
+   * needs a respawn first. Catalog and Zen models come from OpenCode's own
+   * catalog and are never listed here.
+   */
+  private bakedLocal: { providers: ReadonlySet<string>; models: ReadonlySet<string> } = { providers: new Set(), models: new Set() };
   private readonly exitListeners = new Set<() => void>();
 
   constructor(
@@ -145,7 +154,7 @@ export class OpencodeServerManager {
     await this.closing;
     const starting = this.starting;
     const bakedIdentity = await this.currentIdentity();
-    const configContent = await this.buildConfigContent();
+    const { content: configContent, local } = await this.buildConfigContent();
     const cwd = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath ?? os.homedir();
     const version = this.engineVersion();
     log(`starting embedded opencode ${version} (cwd=${cwd})`);
@@ -159,6 +168,7 @@ export class OpencodeServerManager {
     this.host = host;
     this.client = new OpencodeV2Client(host, cwd, version);
     this.bakedIdentity = bakedIdentity;
+    this.bakedLocal = local;
     log('embedded opencode ready');
     return { baseUrl: EMBEDDED_URL, client: this.client };
   }
@@ -193,8 +203,9 @@ export class OpencodeServerManager {
    *            from the endpoint itself, because no catalog knows what someone
    *            is running on their own machine.
    */
-  private async buildConfigContent(): Promise<string> {
+  private async buildConfigContent(): Promise<{ content: string; local: { providers: Set<string>; models: Set<string> } }> {
     const provider: Record<string, unknown> = {};
+    const local = { providers: new Set<string>(), models: new Set<string>() };
     let connections: Array<{ conn: ProviderConnection; apiKey?: string }> = [];
     try {
       connections = await this.registry.enabledWithKeys();
@@ -222,6 +233,11 @@ export class OpencodeServerManager {
         provider[toEngineProviderID(conn.providerID)] = { options: this.apiKeyOption(conn.id, apiKey) };
         continue;
       }
+      const declared = await this.localModelsFor(conn);
+      local.providers.add(conn.providerID);
+      for (const id of Object.keys(declared.models ?? {})) {
+        local.models.add(formatModelRef(conn.providerID, id));
+      }
       provider[toEngineProviderID(conn.providerID)] = {
         npm: '@ai-sdk/openai-compatible',
         name: conn.name,
@@ -231,7 +247,7 @@ export class OpencodeServerManager {
           // Same Bearer key discovery uses — for servers behind an auth proxy.
           ...this.apiKeyOption(conn.id, apiKey),
         },
-        ...(await this.localModelsFor(conn)),
+        ...declared,
       };
     }
 
@@ -263,7 +279,7 @@ export class OpencodeServerManager {
       // internal title/summary agents could then bill a key the user never
       // gave this extension.
       enabled_providers: connections.map(({ conn }) => toEngineProviderID(conn.providerID)),
-      // Tool-approval posture (default / strict / bypass), read fresh so a
+      // Tool-approval posture (default / edits / strict / bypass), read fresh so a
       // mode change applies on restart. Every mode keeps the built-in
       // `question` tool at "allow": the picker is the interaction (the bridge
       // relays `question.asked` and replies through the form API), so an
@@ -279,7 +295,24 @@ export class OpencodeServerManager {
       // Native shape, with Code Mode off (see toEngineMcp).
       ...(Object.keys(mcp).length ? { mcp: toEngineMcp(mcp) } : {}),
     };
-    return JSON.stringify(config);
+    return { content: JSON.stringify(config), local };
+  }
+
+  /**
+   * Whether the running engine can serve this `providerID/modelID` ref without
+   * a respawn. Only local endpoints have their models baked in at start; a
+   * catalog or Zen model, or a provider the engine was not started with (the
+   * stale-identity check in start() covers that), is never a reason here.
+   */
+  hasModel(ref: string): boolean {
+    if (!this.host) {
+      return false;
+    }
+    const parsed = parseModelRef(ref);
+    if (!parsed?.providerID || !this.bakedLocal.providers.has(parsed.providerID)) {
+      return true;
+    }
+    return this.bakedLocal.models.has(formatModelRef(parsed.providerID, parsed.modelID));
   }
 
   /**
@@ -287,7 +320,7 @@ export class OpencodeServerManager {
    * it (a server that is down at spawn time still gets its provider declared,
    * so it starts working as soon as it comes back).
    */
-  private async localModelsFor(conn: ProviderConnection): Promise<Record<string, unknown>> {
+  private async localModelsFor(conn: ProviderConnection): Promise<{ models?: Record<string, Record<string, unknown>> }> {
     const models: Record<string, Record<string, unknown>> = {};
     const ctx = getConfig().minContextLength; // read fresh so context-size changes apply on restart
     try {
@@ -370,6 +403,7 @@ export class OpencodeServerManager {
     this.host = undefined;
     this.client = undefined;
     this.bakedIdentity = undefined;
+    this.bakedLocal = { providers: new Set(), models: new Set() };
     // Drop any in-flight start so a dispose mid-startup (e.g. restart()) can't
     // have its stale promise returned by the next start() — forces a fresh one.
     this.starting = undefined;
