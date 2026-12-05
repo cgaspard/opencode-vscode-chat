@@ -34,9 +34,11 @@ function positive(value: unknown): number | undefined {
  *
  * Every local runtime spells it differently and none of them agree: vLLM
  * writes `max_model_len`, oMLX `max_context_length`, and llama.cpp publishes
- * neither — it nests the window under `meta.n_ctx`. Missing all three the
- * caller gets undefined, which downstream reads as "unknown" rather than
- * filling the hole with a setting default and calling it a detected capability.
+ * neither — it nests the window under `meta.n_ctx`. Hosted OpenAI-compatible
+ * APIs added as a custom endpoint use `context_length` (OpenRouter, Together)
+ * or `context_window` (Groq). Missing all of them the caller gets undefined,
+ * which downstream reads as "unknown" rather than filling the hole with a
+ * setting default and calling it a detected capability.
  *
  * `meta.n_ctx_train` is deliberately not consulted: that is the checkpoint's
  * ceiling, routinely far above the window the server was actually started with.
@@ -50,7 +52,11 @@ export function contextFromModelRow(
   row: Record<string, any> | undefined,
   slotContext?: number,
 ): number | undefined {
-  const direct = positive(row?.max_model_len) ?? positive(row?.max_context_length);
+  const direct =
+    positive(row?.max_model_len) ??
+    positive(row?.max_context_length) ??
+    positive(row?.context_length) ??
+    positive(row?.context_window);
   if (direct) {
     return direct;
   }

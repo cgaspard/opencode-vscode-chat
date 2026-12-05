@@ -458,7 +458,8 @@ export class LocalClient {
             type: m.type ?? 'llm',
             // Each runtime names the served context differently — vLLM
             // `max_model_len`, oMLX `max_context_length`, llama.cpp
-            // `meta.n_ctx`. Reading none of them leaves this undefined and the
+            // `meta.n_ctx`, hosted APIs `context_length` / `context_window`
+            // (see contextFromModelRow). Reading none of them leaves this undefined and the
             // picker falls back to the `minContextLength` setting, reporting a
             // window that has nothing to do with the server's actual limit.
             maxContextLength: contextFromModelRow(m, props.slotContext),

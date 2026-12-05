@@ -35,6 +35,9 @@ test('contextFromModelRow reads each runtime\'s own spelling of the window', () 
     contextFromModelRow({ id: 'qwen3.8-flash-next', meta: { n_ctx: 262144, n_ctx_train: 262144 } }),
     262144, // llama.cpp
   );
+  // Hosted OpenAI-compatible APIs added as a custom endpoint.
+  assert.equal(contextFromModelRow({ id: 'm', context_length: 200000 }), 200000); // OpenRouter, Together
+  assert.equal(contextFromModelRow({ id: 'm', context_window: 131072 }), 131072); // Groq
 });
 
 // n_ctx_train is the checkpoint's ceiling; n_ctx is what this process accepts.
