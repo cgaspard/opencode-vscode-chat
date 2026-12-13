@@ -8,7 +8,7 @@ import {
   shouldSuppressMessage,
 } from '../core/compaction';
 import { matchSlashPrefix, mergeSlashCommands, parseSlashInput } from '../core/commands';
-import { computeWindow, contextPresets, formatTokens, isWindowManaged } from '../core/context';
+import { computeWindow, contextTokensUsed, contextPresets, formatTokens, isWindowManaged } from '../core/context';
 import {
   type AgentInfo,
   agentLabel,
@@ -26,6 +26,7 @@ import {
   formatThinkingLabel,
   newTurnRate,
   recordDelta,
+  recordStepTokens,
   recordTokens,
   summarize,
   type TurnRate,
@@ -43,7 +44,7 @@ import { type PermissionMode, permissionModeLabel } from '../core/permission';
 import { modelDisambiguator, modelIdentity } from '../core/models';
 import { isTodoCardCollapsed, summarizeTodos, Todo } from '../core/todos';
 import { buildAnswers, isEmptyAnswer, parseQuestionBlob, QInfo } from '../core/question';
-import type { MessageWithParts, OpencodeEvent, Part } from '../opencode/protocol';
+import type { MessageWithParts, OpencodeEvent, Part, TokenUsage } from '../opencode/protocol';
 import type { HostToWebview, LocalServerOption, UiAgent, UiCatalogProvider, UiCommand, UiDelivery, UiDetectedServer, UiGoal, UiImage, UiInboxItem, UiMcpServer, UiModel, UiProvider, UiSession, UiSkill, WebviewToHost } from '../shared';
 
 declare function acquireVsCodeApi(): {
@@ -2722,12 +2723,8 @@ function currentWindow(): number {
   );
 }
 
-function tokensUsed(t: any): number {
-  if (!t) {
-    return 0;
-  }
-  return (t.input || 0) + (t.output || 0) + (t.reasoning || 0);
-}
+// Cached prompt tokens count too: see contextTokensUsed (#20).
+const tokensUsed = contextTokensUsed;
 
 // OpenCode's openai-compatible provider doesn't report token usage for LM
 // Studio, so estimate locally. The fixed preamble (agent prompt + tool schemas
@@ -3166,6 +3163,10 @@ function upsertPart(part: Part): void {
       // stopping silently — which reads like a freeze/crash.
       if ((part as { reason?: string }).reason === 'length') {
         turnTruncated = true;
+      }
+      // Each step's usage adds to the live turn's output and tok/s (#20).
+      if (!renderingHistory && role !== 'user') {
+        recordStepTokens(turnRate, part.id, (part as { tokens?: TokenUsage }).tokens);
       }
       ps.el.remove();
       partState.delete(part.id);

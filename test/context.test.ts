@@ -4,6 +4,7 @@ import {
   clampContext,
   shouldReloadForContext,
   computeWindow,
+  contextTokensUsed,
   contextFromModelRow,
   contextPresets,
   declaredContext,
@@ -220,4 +221,13 @@ test('shouldReloadForContext retries once the grant memory is cleared', () => {
     shouldReloadForContext({ state: 'loaded', loaded: 131072, target: 262144, prior: undefined }),
     true,
   );
+});
+
+test('context fill counts the cached part of the prompt (#20)', () => {
+  // Strata / llama.cpp-style servers report most of the prompt as cached; the
+  // engine's `input` is only the new part. The meter read "1K / 128K".
+  assert.equal(contextTokensUsed({ input: 900, output: 120, reasoning: 30, cache: { read: 39_000, write: 50 } }), 40_100);
+  // LM Studio reports no cache: unchanged.
+  assert.equal(contextTokensUsed({ input: 12_000, output: 400, reasoning: 0 }), 12_400);
+  assert.equal(contextTokensUsed(undefined), 0);
 });
